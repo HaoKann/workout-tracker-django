@@ -16,6 +16,9 @@ from rest_framework import generics
 from .serializers import ExerciseSerializer, RoutineSerializer, ExerciseListSerializer
 from .forms import WorkoutExerciseFormSet, WorkoutSetFormSet
 from django.utils import timezone
+from rest_framework.permissions import IsAuthenticated
+from .permissions import IsOwnerOrAdminOrReadOnly
+
 
 logger = logging.getLogger(__name__)
 
@@ -389,7 +392,7 @@ class ExerciseListCreateAPI(generics.ListCreateAPIView):
     serializer_class = ExerciseSerializer
     
     def get_queryset(self):
-            return Exercise.objects.filter(Q(user = self.request.user) | Q (user=None))
+            return Exercise.objects.filter(Q(user = self.request.user) | Q(user=None))
     
     # Вклиниваемся в процесс сохранения
     def perform_create(self, serializer):
@@ -399,15 +402,22 @@ class ExerciseListCreateAPI(generics.ListCreateAPIView):
     
 class ExerciseDetailAPI(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ExerciseSerializer
+    permission_classes = [IsAuthenticated, IsOwnerOrAdminOrReadOnly]
     
     def get_queryset(self):
-        return Exercise.objects.filter(user=self.request.user)
+        return Exercise.objects.filter(Q(user=self.request.user) | Q(user=None))
     
 # 1. Дженерик для списка (GET) и создания (POST)
 class RoutineListCreateAPI(generics.ListCreateAPIView):
-    queryset = WorkOutRoutine.objects.all()
     serializer_class = RoutineSerializer
+    permission_classes = [IsAuthenticated, IsOwnerOrAdminOrReadOnly]
+
+    def get_queryset(self):
+        return WorkOutRoutine.objects.filter(user=self.request.user) 
     
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+      
 # 2. Дженерик для просмотра одной рутины, обновления и удаления (GET, PUT, DELETE)
 class RoutineDetailAPI(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = RoutineSerializer
@@ -416,12 +426,14 @@ class RoutineDetailAPI(generics.RetrieveUpdateDestroyAPIView):
         return WorkOutRoutine.objects.filter(user=self.request.user)
     
 class ExerciseListAPI(generics.ListCreateAPIView):
-    queryset = Exercise.objects.all()
     serializer_class = ExerciseListSerializer
     
     def perform_create(self, serializer):
         # Принудительно ставим текущего пользователя и флаг кастомного упражнения
         serializer.save(user=self.request.user, is_custom=True)
+        
+    def get_queryset(self):
+        return Exercise.objects.filter(Q(user=self.request.user) | Q(user=None))
         
         
 class ExerciseList(LoginRequiredMixin, ListView):
