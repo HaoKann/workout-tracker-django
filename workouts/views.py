@@ -424,18 +424,7 @@ class RoutineDetailAPI(generics.RetrieveUpdateDestroyAPIView):
     
     def get_queryset(self):
         return WorkOutRoutine.objects.filter(user=self.request.user)
-    
-class ExerciseListAPI(generics.ListCreateAPIView):
-    serializer_class = ExerciseListSerializer
-    
-    def perform_create(self, serializer):
-        # Принудительно ставим текущего пользователя и флаг кастомного упражнения
-        serializer.save(user=self.request.user, is_custom=True)
-        
-    def get_queryset(self):
-        return Exercise.objects.filter(Q(user=self.request.user) | Q(user=None))
-        
-        
+            
 class ExerciseList(LoginRequiredMixin, ListView):
     model = Exercise
     template_name='exercise_list.html'
