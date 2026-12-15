@@ -55,4 +55,63 @@ class ExerciseAPITests(APITestCase):
         
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Exercise.objects.filter(id=self.shared_ex.id).exists())
+  
             
+class JWTAuthTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='jwtuser', password='password123')
+        self.token_url = reverse('token_obtain_pair')
+        self.refresh_url = reverse('token_refresh')
+        self.blacklist_url = reverse('token_blacklist')        
+
+    def test_login_and_access_protected_endpoint(self):
+        # 1. Log in with credentials to get tokens
+        response = self.client.post(self.token_url, {
+            'username': 'jwtuser',
+            'password': 'password123',
+        })
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', response.data)
+        self.assertIn('refresh', response.data)
+        
+        # 2. Attach the Bearer token and call a protected endpoint
+        access_token = response.data['access']
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {access_token}')
+        protected_response = self.client.get(reverse('exercise_list'))
+        self.assertEqual(protected_response.status_code, status.HTTP_200_OK)
+        
+    def test_refresh_token_rotation(self):
+        # 1. Log in to get the initial refresh token
+        login_response = self.client.post(self.token_url, {
+            'username': 'jwtuser',
+            'password': 'password123',
+        })
+        old_refresh = login_response.data['refresh']
+        
+        # 2. First refresh: returns new access + new refresh token
+        refresh_response = self.client.post(self.refresh_url, {'refresh': old_refresh})
+        self.assertEqual(refresh_response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', refresh_response.data)
+        self.assertIn('refresh', refresh_response.data)
+        self.assertNotEqual(refresh_response.data['refresh'], old_refresh)
+        
+        # 3. Replaying the old refresh token fails because it is blacklisted
+        replay_response = self.client.post(self.refresh_url, {'refresh': old_refresh})
+        self.assertEqual(replay_response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+
+    def test_logout_blacklist_refresh_token(self):
+        # 1. Log in to get a refresh token
+        login_response = self.client.post(self.token_url, {
+            'username': 'jwtuser',
+            'password': 'password123',
+        })        
+        refresh_token = login_response.data['refresh']
+        
+        # 2. Log out by blacklisting the refresh token
+        logout_response = self.client.post(self.blacklist_url, {'refresh': refresh_token})
+        self.assertEqual(logout_response.status_code, status.HTTP_200_OK)
+        
+        # 3. Try refreshing with the blacklisted token
+        refresh_response = self.client.post(self.refresh_url, {'refresh': refresh_token})
+        self.assertEqual(refresh_response.status_code, status.HTTP_401_UNAUTHORIZED)
