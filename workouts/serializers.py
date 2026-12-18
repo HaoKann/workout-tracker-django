@@ -19,7 +19,8 @@ class RoutineSerializer(serializers.ModelSerializer):
         class Meta:
             model = WorkOutRoutine
             fields = ['id', 'user', 'title', 'notes', 'routine_exercises']
-    
+            read_only_fields = ['user']    
+            
 class ExerciseListSerializer(serializers.ModelSerializer):
     class Meta:
         model = Exercise

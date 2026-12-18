@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APITestCase
-from .models import Exercise
+from .models import Exercise, WorkOutRoutine
 
 User = get_user_model()
 
@@ -55,6 +55,26 @@ class ExerciseAPITests(APITestCase):
         
         self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
         self.assertFalse(Exercise.objects.filter(id=self.shared_ex.id).exists())
+        
+        
+    def test_user_can_create_custom_exercise(self):
+        self.client.force_authenticate(user=self.user1)
+        payload = {'name': 'Weighted Dip', 'description': 'Chest'}
+        response = self.client.post(self.list_url, payload)
+        
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        created_ex = Exercise.objects.get(name='Weighted Dip')
+        self.assertEqual(created_ex.user, self.user1)
+        self.assertTrue(created_ex.is_custom)
+      
+        
+    def test_user_cannot_delete_other_users_exercises(self):
+        self.client.force_authenticate(user=self.user1)
+        url = reverse('exercise_detail', args=[self.user2_ex.id])
+        response = self.client.delete(url)
+        
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+        self.assertTrue(Exercise.objects.filter(id=self.user2_ex.id).exists())
   
             
 class JWTAuthTests(APITestCase):
@@ -115,3 +135,36 @@ class JWTAuthTests(APITestCase):
         # 3. Try refreshing with the blacklisted token
         refresh_response = self.client.post(self.refresh_url, {'refresh': refresh_token})
         self.assertEqual(refresh_response.status_code, status.HTTP_401_UNAUTHORIZED)
+        
+        
+class RoutineAPITests(APITestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user(username='user1', password='password123')
+        self.user2 = User.objects.create_user(username='user2', password='password123')
+        
+        self.routine1 = WorkOutRoutine.objects.create(
+            user=self.user1, title='Push day', notes='Chest and triceps'
+        )
+        self.routine2 = WorkOutRoutine.objects.create(
+            user=self.user2, title='Routine for user2', notes='Leg day'
+        )
+        
+        self.list_url = reverse('routine_list')
+
+    def test_user_only_sees_own_routines(self):
+        self.client.force_authenticate(user=self.user1)
+        response = self.client.get(self.list_url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        returned_ids = [item['id'] for item in response.data]
+        self.assertIn(self.routine1.id, returned_ids)
+        self.assertNotIn(self.routine2.id, returned_ids)
+        
+    def test_routine_create_success(self):
+        self.client.force_authenticate(user=self.user1)
+        payload = {'title': 'Pull day', 'notes' : 'Back and biceps'}
+        response = self.client.post(self.list_url, payload)
+        
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        created_routine = WorkOutRoutine.objects.get(id=response.data['id'])
+        self.assertEqual(created_routine.user, self.user1)

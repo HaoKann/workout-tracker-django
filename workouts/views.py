@@ -376,8 +376,6 @@ class RoutineExerciseDelete(LoginRequiredMixin, DeleteView):
         messages.success(self.request, 'Упражнение удалено из рутины!')
         return super().form_valid(form)
     
-    
-
 def update_exercise_order(request):
     data = json.loads(request.body)
     
@@ -386,6 +384,25 @@ def update_exercise_order(request):
             RoutineExercise.objects.filter(id=item_id).update(order=index)
             
     return JsonResponse({"status": "ok"})
+
+
+# 1. Дженерик для списка (GET) и создания (POST)
+class RoutineListCreateAPI(generics.ListCreateAPIView):
+    serializer_class = RoutineSerializer
+    permission_classes = [IsAuthenticated, IsOwnerOrAdminOrReadOnly]
+
+    def get_queryset(self):
+        return WorkOutRoutine.objects.filter(user=self.request.user) 
+    
+    def perform_create(self, serializer):
+        serializer.save(user=self.request.user)
+      
+# 2. Дженерик для просмотра одной рутины, обновления и удаления (GET, PUT, DELETE)
+class RoutineDetailAPI(generics.RetrieveUpdateDestroyAPIView):
+    serializer_class = RoutineSerializer
+    
+    def get_queryset(self):
+        return WorkOutRoutine.objects.filter(user=self.request.user)
 
 
 class ExerciseListCreateAPI(generics.ListCreateAPIView):
@@ -407,23 +424,6 @@ class ExerciseDetailAPI(generics.RetrieveUpdateDestroyAPIView):
     def get_queryset(self):
         return Exercise.objects.filter(Q(user=self.request.user) | Q(user=None))
     
-# 1. Дженерик для списка (GET) и создания (POST)
-class RoutineListCreateAPI(generics.ListCreateAPIView):
-    serializer_class = RoutineSerializer
-    permission_classes = [IsAuthenticated, IsOwnerOrAdminOrReadOnly]
-
-    def get_queryset(self):
-        return WorkOutRoutine.objects.filter(user=self.request.user) 
-    
-    def perform_create(self, serializer):
-        serializer.save(user=self.request.user)
-      
-# 2. Дженерик для просмотра одной рутины, обновления и удаления (GET, PUT, DELETE)
-class RoutineDetailAPI(generics.RetrieveUpdateDestroyAPIView):
-    serializer_class = RoutineSerializer
-    
-    def get_queryset(self):
-        return WorkOutRoutine.objects.filter(user=self.request.user)
             
 class ExerciseList(LoginRequiredMixin, ListView):
     model = Exercise
